@@ -1,0 +1,7 @@
+[origin:8001] listening on 127.0.0.1:8001, routes=['/local.png', '/page.html']
+[origin:8002] listening on 127.0.0.1:8002, routes=['/asset.png', '/lib.js', '/style.css']
+[origin:8003] listening on 127.0.0.1:8003, routes=['/api/data', '/beacon.gif']
+[origin:8001] {"method": "GET", "path": "/page.html", "port": 8001, "ts": 1784977088.146975}
+[origin:8002] {"method": "GET", "path": "/style.css", "port": 8002, "ts": 1784977088.1493492}
+[origin:8003] {"method": "GET", "path": "/api/data", "port": 8003, "ts": 1784977088.155763}
+[origin:8002] {"method": "GET", "path": "/lib.js", "port": 8002, "ts": 1784977088.155827}

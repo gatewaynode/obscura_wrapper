@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "obscura": {
+      "command": "python3",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/mcp_stub/server.py"],
+      "env": {"OBSCURA_BIN": "${CLAUDE_PLUGIN_ROOT}/../src-obscura/target/release/obscura"}
+    }
+  }
+}

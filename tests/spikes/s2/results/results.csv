@@ -1,0 +1,11 @@
+url,http_ok,seconds,bytes,tokens_est_chars4,tokens_est_blend
+https://en.wikipedia.org/wiki/Python_(programming_language),yes,6,219298,54521,25068
+https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array,yes,6,71058,17742,8245
+https://www.bbc.com/news/technology,yes,5,33085,8214,3946
+https://github.com/torvalds/linux/blob/master/README.md,yes,7,9953,2486,1026
+https://doc.rust-lang.org/std/vec/struct.Vec.html,yes,0,341639,85076,48189
+https://engineering.fb.com/2022/11/17/core-data/,yes,0,6509,1626,674
+https://stackoverflow.com/questions/419163/what-does-if-name-main-do,yes,6,472,118,65
+https://www.figma.com/,no,31,1,0,0
+https://www.nih.gov/about-nih/what-we-do,yes,7,11909,2972,1193
+https://arxiv.org/abs/2312.10997,yes,5,13275,3315,1408

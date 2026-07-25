@@ -1,0 +1,4 @@
+{"method": "GET", "path": "/page.html", "port": 8001, "ts": 1784977088.146975}
+{"method": "GET", "path": "/style.css", "port": 8002, "ts": 1784977088.1493492}
+{"method": "GET", "path": "/api/data", "port": 8003, "ts": 1784977088.155763}
+{"method": "GET", "path": "/lib.js", "port": 8002, "ts": 1784977088.155827}

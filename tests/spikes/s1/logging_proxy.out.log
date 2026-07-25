@@ -1,0 +1,7 @@
+[proxy] listening on 127.0.0.1:8888, log -> /Users/john/code/obscura-wrapper/tests/spikes/s1/proxy_log.jsonl
+[proxy] connection from ('127.0.0.1', 62608) error: peer closed before headers completed
+[proxy] {"method": "GET", "target": "http://127.0.0.1:8001/page.html", "ts": 1784977088.142902}
+[proxy] {"method": "GET", "target": "http://127.0.0.1:8002/style.css", "ts": 1784977088.14849}
+[proxy] {"method": "GET", "target": "http://127.0.0.1:8003/api/data", "ts": 1784977088.154643}
+[proxy] {"method": "GET", "target": "http://127.0.0.1:8002/lib.js", "ts": 1784977088.154696}
+[proxy] {"method": "CONNECT", "target": "example.com:443", "ts": 1784977088.1645482}

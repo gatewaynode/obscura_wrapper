@@ -1,0 +1,29 @@
+# Wikipedia
+https://en.wikipedia.org/wiki/Python_(programming_language)
+
+# MDN Web Docs
+https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array
+
+# BBC News (stable section page)
+https://www.bbc.com/news/technology
+
+# GitHub README
+https://github.com/torvalds/linux/blob/master/README.md
+
+# Rust Standard Library Docs
+https://doc.rust-lang.org/std/vec/struct.Vec.html
+
+# Engineering Blog
+https://engineering.fb.com/2022/11/17/core-data/
+
+# Stack Overflow Question
+https://stackoverflow.com/questions/419163/what-does-if-name-main-do
+
+# Product Landing Page
+https://www.figma.com/
+
+# Government Information
+https://www.nih.gov/about-nih/what-we-do
+
+# Academic Abstract (arXiv)
+https://arxiv.org/abs/2312.10997

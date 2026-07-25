@@ -1,0 +1,5 @@
+{"method": "GET", "target": "http://127.0.0.1:8001/page.html", "ts": 1784977088.142902}
+{"method": "GET", "target": "http://127.0.0.1:8002/style.css", "ts": 1784977088.14849}
+{"method": "GET", "target": "http://127.0.0.1:8003/api/data", "ts": 1784977088.154643}
+{"method": "GET", "target": "http://127.0.0.1:8002/lib.js", "ts": 1784977088.154696}
+{"method": "CONNECT", "target": "example.com:443", "ts": 1784977088.1645482}
