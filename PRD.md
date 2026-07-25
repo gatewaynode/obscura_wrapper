@@ -22,6 +22,7 @@ A hard wrapper around the Obscura headless browser (Rust, `h4ckf0r0day/obscura`)
 
 - **G1 — Override**: When the plugin is installed, web page retrieval routes through Obscura; plain WebFetch is not used for page fetches.
 - **G2 — Token efficiency**: Measurably fewer tokens than WebFetch for equivalent pages (benchmark as part of verification).
+  - Amended 2026-07-25 (post-S2): WebFetch returns lossy internal summaries, not equivalent pages, so token-for-token comparison against it is not the target and **no wrapper-side output token cap is imposed** — content-dense pages (legal text, reference docs) are legitimately heavy and delivered in full. Efficiency means cost tracks actual page content: Obscura's markdown conversion strips markup and boilerplate, yielding savings on chrome-heavy pages (e.g. vendor product pages). Benchmark is markdown tokens vs. the raw page HTML. `limits.max_response_bytes` remains a resource-abuse safety cap, not a content-shaping budget.
 - **G3 — Hard guardrails**: A configurable policy layer (URL/domain scope, size/time limits, network egress rules) that fails closed and cannot be bypassed by the model or by page content.
 - **G4 — Filter choke point**: All retrieved content passes through one markdown output path with a defined filter interface, so an injection-defense filter can be inserted without re-architecture.
 - **G5 — Upstream trackability**: Our Obscura copy (`src-obscura/`) stays mechanically syncable with the public repo via `source-tracker/` scripts; patches are minimal and re-applicable.
@@ -70,5 +71,5 @@ A hard wrapper around the Obscura headless browser (Rust, `h4ckf0r0day/obscura`)
 
 - Plugin installed → agent fetches a page → content arrives via Obscura, within guardrails, as markdown; WebFetch is demonstrably not used (G1 test).
 - Guardrail test suite proves each rule blocks its target case and fails closed on evaluation error.
-- Token benchmark vs. WebFetch on a fixed page set shows net savings (G2).
+- Token benchmark on a fixed page set shows Obscura markdown well below raw page HTML, with full content fidelity (G2 as amended); WebFetch numbers recorded for context only.
 - A stub filter can be mounted at the choke point and observably sees 100% of retrieved content (G4 test).

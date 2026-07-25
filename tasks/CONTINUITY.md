@@ -1,4 +1,6 @@
-# CONTINUITY — written 2026-07-25 (end of M0, pre-compact)
+# CONTINUITY — updated 2026-07-25 (M2 fully closed)
+
+**STATUS: tree GREEN — 99 unit + 2 integration tests pass, clean build. M0/M1/M2 fully done (port allowlist landed + verified live). Next entry point: M3 (pipeline + MCP).**
 
 Read alongside `CLAUDE.md`, `PRD.md` (v0.1 accepted, answers inline in Resolved Decisions), `ARCHITECTURE.md` (derived, current), `tasks/TODO.md` (M0 checked off with findings inline).
 
@@ -12,12 +14,22 @@ M0 (spike/validation milestone) is **complete**. All four spikes run against a r
 - **S3 PASS**: `plugin/` contains a WORKING plugin skeleton (manifest, PreToolUse WebFetch-deny hook, python stub MCP server at `plugin/mcp_stub/server.py` that shells to the real binary). Verified in a live headless session: model pivoted from denied WebFetch to `mcp__plugin_obscura-wrapper_obscura__fetch` and returned correct content. Test command: `claude --plugin-dir "$PWD/plugin" --model haiku -p "..." --output-format stream-json --allowedTools "WebFetch,mcp__plugin_obscura-wrapper_obscura__fetch"`.
 - **S4 DONE**: no JS-off switch upstream; `Page.js` is `Option<...>` (None until `page.rs:365`) so an `OBSCURA_DISABLE_JS` env gate is a ~3-line idiomatic patch. Recommended: defer `javascript=false` in v0, maybe propose patch upstream. M2 checkpoint.
 
-## Awaiting user decision (asked at end of M0 report, unanswered at compact time)
+## Resolved (2026-07-25, post-compact)
 
-1. **PRD G2 amendment**: token efficiency must come from a wrapper-side `max_response_tokens` budget (+truncation notice, future selector/pagination), not from Obscura output being inherently small. Needs approved rewording of G2 + a default budget value (proposed 4–10k tokens).
-2. Whether to git-commit the M0 state (repo is `git init`ed, NOTHING committed yet — user chose "init only, no commit" during setup).
+1. **PRD G2 amendment**: user REJECTED the proposed `max_response_tokens` cap — content-dense pages (legal text) are legitimately heavy and must arrive in full. G2 amended instead: efficiency = markdown vs. raw page HTML (boilerplate stripping), no output token cap, `max_response_bytes` stays a resource-abuse cap only. PRD updated (Goals + Success Criteria).
+2. Git: user commits/pushes themselves — do not run git for them.
+3. M1 complete: config.rs/policy.rs/urlparse.rs/main.rs, 62 tests green, deps approved+pinned (serde =1.0.228, serde_json =1.0.150, toml =1.1.2, clap =4.6.1). Adversarial review caught 3 fail-open URL-layer holes (trailing-dot bypass, WHATWG numeric-host differential, invalid bracketed IPv6); fixed with regression tests.
 
-## Next (M1 per TODO): config.rs cascade + policy.rs pure rules + check/config subcommands, tests first-class. Delegation protocol (CLAUDE.md): prefer subagent implementation, but REVIEW everything — subagents produced 2 real bugs this session (malformed sed in run_bench.sh, format-sensitive grep JSON parsing), both caught by reading their code before/after running.
+4. **M2 COMPLETE (enforcement path)** — all three modules built, reviewed, and verified end-to-end:
+   - `src/proxy/` (mod.rs + request.rs): loopback egress proxy, resolve-then-check every resolved IP (rebinding defense), page-origin lock, per-fetch audit log. Review fixed a denylist-bypass (host normalization now shared via `urlparse::normalize_host`) + 3 robustness bugs.
+   - `src/driver.rs`: hardened obscura subprocess. `env_clear()` is the guardrail (strips `OBSCURA_ALLOW_PRIVATE_NETWORK`). `build_args` proves `--allow-private-network` never emitted. Watchdog deadline kill, stdout byte-cap, fresh storage dir.
+   - `src/fetch.rs` + `main.rs fetch`: the seam (I coded it). **Verified with real obscura on https://example.com/ → 168 bytes clean markdown, exit 0.** Hermetic `tests/fetch_integration.rs` (curl-stub) covers allow + deny. **90 unit + 2 integration tests green.**
+   - Gotcha fixed: `--v8-flags` is a GLOBAL obscura arg (before `fetch`), not a subcommand arg — unit tests passed but real exec failed. See LESSONS.md.
+
+## Port allowlist — DONE (2026-07-25)
+Landed in one pass, subagent-built + adversarially reviewed. `PolicyConfig.allowed_ports: Vec<u16>` default `[80, 443, 8080, 8443]`; validate rejects port 0; empty list = deny-all (fail-closed, legal). `policy::port_allowed` shared by `evaluate` (after private-ip block, before host-list; effective port = `parsed.port.unwrap_or(443|80 by scheme)`, rule `policy.port`) and proxy `evaluate_host` (after page-origin lock, **before DNS resolve** so a disallowed port never triggers a lookup). Six proxy tests that CONNECT/GET to ephemeral origin ports now push `origin_addr.port()` into `allowed_ports`; deny-integration test still asserts `policy.private-ip` (private-ip check precedes the port check). Verified: 99 unit + 2 integration green; live CLI `example.com:443` → 168 bytes exit 0, `example.com:8081` → `denied [policy.port]` exit 1 (obscura never spawned). **M2 fully closed.**
+
+## Next: M3 (pipeline + MCP). `pipeline.rs` + `filters.rs` (RetrievedDoc, ContentFilter trait choke point, audit-log filter, G4 test that stub sees 100% of content); `mcp.rs` (stdio JSON-RPC exposing `fetch`, replacing the python stub). NOTE: serde/serde_json/toml already added+approved in M1, but M3's dependency checkpoint (per TODO) is already satisfied — no new deps needed for M3 unless MCP proves it. Delegation protocol holds: subagent-build, adversarial-review (6+ real bugs caught so far). javascript=false / OBSCURA_DISABLE_JS patch is still a deferred M2/M3-era checkpoint (currently v0 rejects javascript=false at config validation, which is correct).
 
 ## Gotchas / facts learned
 

@@ -12,15 +12,18 @@ Plan derived from PRD v0.1 + ARCHITECTURE.md (2026-07-25). Order matters: spikes
 
 ## M1 — Policy core
 
-- [ ] `config.rs`: cascade (project → XDG → org stub), validation, fail-closed on parse error; unit tests
-- [ ] `policy.rs`: scheme/list/mode rules as pure functions; table-driven tests incl. fail-closed cases
-- [ ] `check` + `config` subcommands (dry-run evaluation, effective-config dump)
+- [x] `config.rs`: cascade (project → XDG → org stub), validation, fail-closed on parse error; unit tests
+- [x] `policy.rs`: scheme/list/mode rules as pure functions; table-driven tests incl. fail-closed cases
+- [x] `check` + `config` subcommands (dry-run evaluation, effective-config dump)
+- [x] Adversarial review round: 3 fail-open holes found and fixed with regression tests (trailing-dot denylist bypass, WHATWG numeric-host parser differential `127.1`/`0x7f.0.0.1`/dword, invalid bracketed IPv6 falling through to Allow). 62 tests green; CLI probed with 14 attack vectors, all deny with correct rule ids. Deps added (user-approved 2026-07-25): serde =1.0.228, serde_json =1.0.150, toml =1.1.2, clap =4.6.1.
 
 ## M2 — Enforcement path
 
-- [ ] `proxy.rs`: loopback CONNECT/GET proxy; resolve-then-check IP ranges; page-origin lock; rebinding test
-- [ ] `driver.rs`: subprocess spawn with hardened flags, process-group kill on deadline, fresh storage dir, minimal env
-- [ ] `fetch` subcommand wired end-to-end (CLI mode, no MCP yet); integration test vs local server with allowlist config
+- [x] `proxy/` (mod.rs + request.rs): loopback CONNECT/absolute-form proxy; resolve-then-check every resolved IP (rebinding defense, tested); page-origin lock; per-fetch audit log; policy.rs refactored to share `ip_block_reason`/`host_list_verdict`. Adversarial review found + fixed: host-normalization denylist bypass (trailing-dot/numeric — now shares `urlparse::normalize_host`), upstream-hang thread leak (idle timeout + `Connection: close`), BufReader CONNECT byte-drop, permit leak on panic. 82 tests green.
+- [x] **Port allowlist** (user-approved 2026-07-25: configurable, default `[80, 443, 8080, 8443]`). `PolicyConfig.allowed_ports`; validate rejects port 0; empty list = deny-all (fail closed, legal). `policy::port_allowed` shared by `evaluate` (after private-ip, before host-list) and proxy `evaluate_host` (after page-origin lock, before DNS resolve → bad port never triggers a lookup). Rule id `policy.port`. 99 unit + 2 integration green; live CLI checks: `example.com:443` → 168 bytes exit 0, `example.com:8081` → `denied [policy.port]` exit 1, no content, obscura never spawned. Reviewed clean (doc-comment drift on `evaluate_host` order fixed).
+- [x] `driver.rs`: hardened subprocess — pure `build_args` (proves `--allow-private-network` never emitted), `env_clear()` guardrail (strips ambient `OBSCURA_ALLOW_PRIVATE_NETWORK`), own process group, watchdog deadline kill, stdout byte-cap, fresh per-fetch storage dir removed on every path. 8 tests (real stub subprocesses). Reviewed clean.
+- [x] `fetch` subcommand + `fetch.rs` orchestration wired end-to-end (I coded the seam). **Verified with REAL obscura against https://example.com/**: allowlist → proxy CONNECT example.com:443 (audit-logged) → 168 bytes clean markdown, exit 0. Fixed a real integration bug the unit tests couldn't catch: `--v8-flags` is a GLOBAL obscura option, must precede `fetch` (see LESSONS). Hermetic integration test `tests/fetch_integration.rs` (curl-stub browser through the real proxy): allow path returns content, default policy denies loopback (exit 1, no content). 90 unit + 2 integration green.
+- Note: real obscura CANNOT fetch localhost through our driver by design (its own SSRF block + our env_clear/no-flag) — confirmed defense-in-depth; localhost success is only reachable via the stub, public URLs via real obscura.
 
 ## M3 — Pipeline + MCP
 
