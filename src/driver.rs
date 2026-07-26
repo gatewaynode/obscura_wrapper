@@ -38,6 +38,9 @@ pub struct FetchOutput {
     pub truncated: bool,
     pub timed_out: bool,
     pub elapsed: Duration,
+    pub final_url: Option<String>,
+    pub title: Option<String>,
+    pub http_status: Option<u16>,
 }
 
 static STORAGE_COUNTER: AtomicU64 = AtomicU64::new(0);
@@ -105,6 +108,10 @@ fn run_inner(cfg: &DriverConfig, storage_dir: &Path) -> io::Result<FetchOutput> 
     // wiped rather than filtered.
     command.env_clear();
     command.env("PATH", "/usr/bin:/bin");
+    // Opt into obscura's structured metadata line (patch 0001): one
+    // `OBSCURA_META {json}` line on stderr carrying final_url/title/status.
+    // Safe to set under env_clear — it only enables reporting, grants nothing.
+    command.env("OBSCURA_EMIT_META", "1");
     command.stdin(Stdio::null());
     command.stdout(Stdio::piped());
     command.stderr(Stdio::piped());
@@ -155,14 +162,19 @@ fn run_inner(cfg: &DriverConfig, storage_dir: &Path) -> io::Result<FetchOutput> 
     // joins cannot hang past the loop above.
     let markdown = stdout_handle.join().unwrap_or_default();
     let stderr_bytes = stderr_handle.join().unwrap_or_default();
+    let stderr_str = String::from_utf8_lossy(&stderr_bytes).into_owned();
+    let (final_url, title, http_status, stderr_str) = extract_meta(&stderr_str);
 
     Ok(FetchOutput {
         markdown,
-        stderr: String::from_utf8_lossy(&stderr_bytes).into_owned(),
+        stderr: stderr_str,
         exit_code: exit_status.code(),
         truncated: truncated.load(Ordering::SeqCst),
         timed_out,
         elapsed,
+        final_url,
+        title,
+        http_status,
     })
 }
 
@@ -205,6 +217,28 @@ fn drain_stderr(mut stderr: ChildStderr) -> Vec<u8> {
         }
     }
     buf
+}
+
+/// Extract obscura's opt-in `OBSCURA_META {json}` line from captured stderr.
+/// Returns (final_url, title, http_status, stderr_without_meta_line). Fail-safe:
+/// any parse failure yields all-None and leaves stderr untouched — we never
+/// emit a guessed/wrong value. Only the FIRST well-formed line is honored.
+fn extract_meta(stderr: &str) -> (Option<String>, Option<String>, Option<u16>, String) {
+    for line in stderr.lines() {
+        if let Some(rest) = line.strip_prefix("OBSCURA_META ") {
+            if let Ok(v) = serde_json::from_str::<serde_json::Value>(rest.trim()) {
+                let final_url = v.get("final_url").and_then(|x| x.as_str()).map(str::to_string);
+                let title = v.get("title").and_then(|x| x.as_str()).map(str::to_string);
+                let http_status = v.get("status").and_then(|x| x.as_u64())
+                    .filter(|n| *n <= u16::MAX as u64).map(|n| n as u16);
+                // Strip the meta line from the surfaced stderr so the audit
+                // stream stays human-readable diagnostics only.
+                let cleaned: String = stderr.lines().filter(|l| !l.starts_with("OBSCURA_META ")).collect::<Vec<_>>().join("\n");
+                return (final_url, title, http_status, cleaned);
+            }
+        }
+    }
+    (None, None, None, stderr.to_string())
 }
 
 #[cfg(test)]
@@ -407,5 +441,45 @@ mod tests {
         let storage_dir = line.trim_start_matches("STORAGE_DIR_EXISTS=");
         assert!(!Path::new(storage_dir).exists(), "storage dir must be removed after run() returns");
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn extract_meta_parses_well_formed_line() {
+        let stderr = "some diagnostic\nOBSCURA_META {\"final_url\": \"https://example.com/\", \"title\": \"Example\", \"status\": 200}\nmore diagnostic\n";
+        let (final_url, title, http_status, cleaned) = extract_meta(stderr);
+        assert_eq!(final_url.as_deref(), Some("https://example.com/"));
+        assert_eq!(title.as_deref(), Some("Example"));
+        assert_eq!(http_status, Some(200));
+        assert!(!cleaned.contains("OBSCURA_META"), "cleaned stderr still has meta line: {cleaned}");
+        assert!(cleaned.contains("some diagnostic") && cleaned.contains("more diagnostic"));
+    }
+
+    #[test]
+    fn extract_meta_malformed_json_is_all_none_and_stderr_unchanged() {
+        let stderr = "OBSCURA_META {not valid json\nother line\n";
+        let (final_url, title, http_status, cleaned) = extract_meta(stderr);
+        assert_eq!(final_url, None);
+        assert_eq!(title, None);
+        assert_eq!(http_status, None);
+        assert_eq!(cleaned, stderr, "malformed line must leave stderr untouched");
+    }
+
+    #[test]
+    fn extract_meta_absent_line_is_all_none() {
+        let stderr = "no meta here at all\n";
+        let (final_url, title, http_status, cleaned) = extract_meta(stderr);
+        assert_eq!(final_url, None);
+        assert_eq!(title, None);
+        assert_eq!(http_status, None);
+        assert_eq!(cleaned, stderr);
+    }
+
+    #[test]
+    fn extract_meta_null_status_leaves_status_none_but_keeps_other_fields() {
+        let stderr = "OBSCURA_META {\"final_url\": \"https://example.com/\", \"title\": \"T\", \"status\": null}\n";
+        let (final_url, title, http_status, _cleaned) = extract_meta(stderr);
+        assert_eq!(final_url.as_deref(), Some("https://example.com/"));
+        assert_eq!(title.as_deref(), Some("T"));
+        assert_eq!(http_status, None);
     }
 }

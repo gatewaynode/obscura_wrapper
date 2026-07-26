@@ -1,6 +1,14 @@
-# CONTINUITY — updated 2026-07-25 (M2 fully closed)
+# CONTINUITY — updated 2026-07-26 (M3 complete)
 
-**STATUS: tree GREEN — 99 unit + 2 integration tests pass, clean build. M0/M1/M2 fully done (port allowlist landed + verified live). Next entry point: M3 (pipeline + MCP).**
+**STATUS: tree GREEN — 127 unit + 4 integration tests pass, clean build (0 warnings). M0/M1/M2/M3 done. Next entry point: M4 (plugin packaging + G1 live verification).**
+
+## M3 done (2026-07-26) — pipeline + filters (G4 choke point) + MCP server + upstream patch 0001
+- **FIRST upstream divergence**: `source-tracker/patches/0001-page-metadata-emit.md` — env-gated (`OBSCURA_EMIT_META`) `OBSCURA_META {final_url,title,status}` stderr line; default obscura behavior unchanged. obscura release binary rebuilt with it. M5's sync.sh/apply.sh will formalize the diff.
+- `pipeline.rs`/`filters.rs`: RetrievedDoc + `ContentFilter` trait + fail-closed `run_chain` (Block wins; **panic⇒Block** via catch_unwind; unknown filter⇒Err). audit-log filter. G4 test proves the choke point sees 100% of content. Both CLI `fetch` and MCP route through this single path.
+- `mcp.rs`: stdio JSON-RPC, tool `fetch {url,timeout_s?,selector?}` (selector unsupported v0). Never-silent denials (isError:true non-empty for deny/block/error). `FetchService` seam = protocol layer unit-tested without a subprocess.
+- `driver.rs`: injects OBSCURA_EMIT_META=1, defensive `extract_meta`. `run_fetch` gained `timeout_override_s`.
+- Verified live w/ real obscura through MCP: example.com → status 200, 168 bytes, isError:false; example.com:8081 → `denied [policy.port]`, isError:true.
+- **M4 handoff note**: `plugin/.mcp.json` STILL launches the python stub (`plugin/mcp_stub/server.py`). M4 swaps it to launch `obscura-wrapper mcp --obscura-bin … ` (or via OBSCURA_BIN env), then does the live-session G1 verification (WebFetch denied → model pivots to the tool). Tool name/naming already proven in S3 (`mcp__plugin_obscura-wrapper_obscura__fetch`); server name stays "obscura", tool "fetch" — unchanged contract.
 
 Read alongside `CLAUDE.md`, `PRD.md` (v0.1 accepted, answers inline in Resolved Decisions), `ARCHITECTURE.md` (derived, current), `tasks/TODO.md` (M0 checked off with findings inline).
 
@@ -29,7 +37,7 @@ M0 (spike/validation milestone) is **complete**. All four spikes run against a r
 ## Port allowlist — DONE (2026-07-25)
 Landed in one pass, subagent-built + adversarially reviewed. `PolicyConfig.allowed_ports: Vec<u16>` default `[80, 443, 8080, 8443]`; validate rejects port 0; empty list = deny-all (fail-closed, legal). `policy::port_allowed` shared by `evaluate` (after private-ip block, before host-list; effective port = `parsed.port.unwrap_or(443|80 by scheme)`, rule `policy.port`) and proxy `evaluate_host` (after page-origin lock, **before DNS resolve** so a disallowed port never triggers a lookup). Six proxy tests that CONNECT/GET to ephemeral origin ports now push `origin_addr.port()` into `allowed_ports`; deny-integration test still asserts `policy.private-ip` (private-ip check precedes the port check). Verified: 99 unit + 2 integration green; live CLI `example.com:443` → 168 bytes exit 0, `example.com:8081` → `denied [policy.port]` exit 1 (obscura never spawned). **M2 fully closed.**
 
-## Next: M3 (pipeline + MCP). `pipeline.rs` + `filters.rs` (RetrievedDoc, ContentFilter trait choke point, audit-log filter, G4 test that stub sees 100% of content); `mcp.rs` (stdio JSON-RPC exposing `fetch`, replacing the python stub). NOTE: serde/serde_json/toml already added+approved in M1, but M3's dependency checkpoint (per TODO) is already satisfied — no new deps needed for M3 unless MCP proves it. Delegation protocol holds: subagent-build, adversarial-review (6+ real bugs caught so far). javascript=false / OBSCURA_DISABLE_JS patch is still a deferred M2/M3-era checkpoint (currently v0 rejects javascript=false at config validation, which is correct).
+## Next: M4 (plugin packaging + G1). Swap `plugin/.mcp.json` from the python stub to `obscura-wrapper mcp` (built binary; carries `OBSCURA_BIN`); install into a real session; verify G1 (WebFetch denied by the PreToolUse hook → model pivots to `mcp__plugin_obscura-wrapper_obscura__fetch` and content arrives within guardrails). Then G2 benchmark in `tests/bench/`. **Checkpoint before M4**: swapping `.mcp.json`'s launch command is a plugin-interface change — confirm with user. Delegation protocol holds: subagent-build, adversarial-review (running tally 6+ real bugs caught; M3 rounds were clean on security but I restored a dropped-stderr regression + tightened dead-code). Deferred still: `javascript=false` / `OBSCURA_DISABLE_JS` upstream patch (v0 correctly rejects javascript=false at config validation). Patch 0001 is the FIRST real src-obscura divergence — M5 sync/apply scaffolding now has something to formalize.
 
 ## Gotchas / facts learned
 

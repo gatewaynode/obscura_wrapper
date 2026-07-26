@@ -55,16 +55,22 @@ sequenceDiagram
 - Hook: `PreToolUse` matcher on `WebFetch` → deny with reason "use `mcp__obscura__fetch`". WebSearch is untouched. This makes G1 enforcement structural, not advisory (PRD R3).
 - MCP registration launching `obscura-wrapper mcp` (stdio).
 
-### MCP server (`mcp.rs`)
-Stdio JSON-RPC, hand-rolled over `serde_json` (protocol subset is small; avoids an SDK dependency). One tool:
+### MCP server (`mcp.rs`) — the model's only fetch path
+Stdio JSON-RPC, hand-rolled over `serde_json` (protocol subset is small; avoids an SDK dependency). `initialize` / `tools/list` / `tools/call`; a `FetchService` seam keeps the protocol layer unit-testable without a subprocess. One tool:
 
 ```
 fetch
   input:  { url: string, timeout_s?: u32 (clamped to config max), selector?: string }
-  output: metadata block (final_url, http_status, elapsed_ms, bytes, truncated,
-          filters_applied) followed by markdown body
-  errors: structured denial { rule: "policy.<id>", reason } — never a silent empty result
+          selector is accepted but returns "unsupported in v0" (no fetch attempted).
+  output: a metadata block (requested_url, final_url, title, http_status, bytes,
+          elapsed_ms, truncated, filters_applied, hosts_contacted) then `---`
+          then the markdown body — one text content item.
+  errors: policy denial / filter block / operational failure ALL return a
+          non-empty isError:true tool result (e.g. "denied [policy.<id>]: <reason>")
+          — never a silent empty result. Only unknown JSON-RPC methods use the
+          protocol `error` object (-32601).
 ```
+`final_url`/`title`/`http_status` originate from obscura patch 0001 (env-gated `OBSCURA_META` stderr line); they are `Option` — absent (rendered "unknown") if obscura didn't emit them (e.g. a stub, or a non-rendered path).
 
 ### Config cascade (`config.rs`)
 First found wins, no merging (per DECISION-6):
@@ -118,15 +124,22 @@ Spawns `obscura fetch <url> --dump markdown --quiet --timeout <s> --proxy http:/
 
 ### Output pipeline (`pipeline.rs`, `filters.rs`) — the choke point (G4)
 ```rust
-struct RetrievedDoc { url: Url, final_url: Url, http_status: u16, markdown: String, fetched_at: SystemTime }
-
-trait ContentFilter {
+// metadata fields are Option: absent if obscura didn't emit an OBSCURA_META
+// line (patch 0001). markdown is decoded lossily from the byte-capped stdout.
+struct RetrievedDoc {
+    requested_url: String, final_url: Option<String>, title: Option<String>,
+    http_status: Option<u16>, markdown: String, truncated: bool, timed_out: bool,
+    elapsed_ms: u128, exit_code: Option<i32>, hosts_contacted: Vec<HostContact>,
+    obscura_stderr: String, fetched_at: SystemTime,
+}
+trait ContentFilter: Send + Sync {
     fn name(&self) -> &'static str;
     fn apply(&self, doc: &RetrievedDoc) -> FilterResult;
 }
 enum FilterResult { Pass, Modified(String), Block { reason: String } }
+enum FilterOutcome { Delivered { doc, filters_applied }, Blocked { by, reason, filters_applied } }
 ```
-Filters run in configured order; `Block` wins; a filter that panics or errors ⇒ `Block` (fail closed). Ships with `audit-log` (records url/size/duration/verdict). The future injection-defense filter implements this trait — no re-architecture (G4 test: stub filter observably sees 100% of content).
+Filters run in configured order; `Block` wins; a filter that **panics ⇒ `Block`** (fail closed, via `catch_unwind`); an unknown filter name in the config chain ⇒ fail-closed error (the fetch is refused, never delivered unfiltered). Ships with `audit-log` (logs url/size/duration/hosts). Both the CLI `fetch` subcommand and the MCP server route through this single `pipeline::process` path. The future injection-defense filter implements this trait — no re-architecture (G4 test: a recording filter observably sees 100% of content).
 
 ## Security Tactics → PRD Risks
 

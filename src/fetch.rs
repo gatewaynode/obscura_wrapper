@@ -29,6 +29,9 @@ pub struct FetchReport {
     pub exit_code: Option<i32>,
     pub contacted: Vec<ContactRecord>,
     pub stderr: String,
+    pub final_url: Option<String>,
+    pub title: Option<String>,
+    pub http_status: Option<u16>,
 }
 
 pub enum FetchError {
@@ -51,7 +54,7 @@ impl std::fmt::Display for FetchError {
     }
 }
 
-pub fn run_fetch(loaded: &LoadedConfig, url: &str, obscura_bin: &Path) -> Result<FetchReport, FetchError> {
+pub fn run_fetch(loaded: &LoadedConfig, url: &str, obscura_bin: &Path, timeout_override_s: Option<u32>) -> Result<FetchReport, FetchError> {
     // 1. Pre-flight policy check. A Broken config denies here (fail closed)
     //    before we touch the network or spawn a subprocess.
     match policy::evaluate(loaded, url) {
@@ -95,12 +98,17 @@ pub fn run_fetch(loaded: &LoadedConfig, url: &str, obscura_bin: &Path) -> Result
     let proxy = EgressProxy::start(proxy_policy).map_err(FetchError::Proxy)?;
     let proxy_addr = proxy.local_addr();
 
-    // 3. Drive obscura through the proxy under the configured limits.
+    // 3. Drive obscura through the proxy under the configured limits. An
+    //    override may only ever shrink the effective timeout, never extend
+    //    it past the configured ceiling — clamp(1, ceiling) enforces that.
+    let timeout_s = timeout_override_s
+        .map(|t| t.clamp(1, config.limits.fetch_timeout_s))
+        .unwrap_or(config.limits.fetch_timeout_s);
     let dcfg = DriverConfig {
         obscura_bin: obscura_bin.to_path_buf(),
         url: url.to_string(),
         proxy_addr,
-        timeout_s: config.limits.fetch_timeout_s,
+        timeout_s,
         grace: KILL_GRACE,
         max_response_bytes: config.limits.max_response_bytes,
         js_heap_mb: config.limits.js_heap_mb,
@@ -122,5 +130,8 @@ pub fn run_fetch(loaded: &LoadedConfig, url: &str, obscura_bin: &Path) -> Result
         exit_code: out.exit_code,
         contacted,
         stderr: out.stderr,
+        final_url: out.final_url,
+        title: out.title,
+        http_status: out.http_status,
     })
 }

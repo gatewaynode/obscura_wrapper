@@ -1,6 +1,9 @@
 mod config;
 mod driver;
 mod fetch;
+mod filters;
+mod mcp;
+mod pipeline;
 mod policy;
 mod proxy;
 mod urlparse;
@@ -10,8 +13,9 @@ use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
 
-use config::LoadedConfig;
-use fetch::{FetchError, FetchReport};
+use config::{Config, LoadedConfig};
+use fetch::FetchError;
+use filters::FilterOutcome;
 use policy::Verdict;
 
 #[derive(Parser)]
@@ -44,8 +48,16 @@ enum Command {
         #[arg(long)]
         obscura_bin: Option<PathBuf>,
     },
-    /// Run the MCP stdio server. Not implemented until M3.
-    Mcp,
+    /// Run the MCP stdio server: the model's only path to fetch web content
+    /// once the plugin hook denies WebFetch. Fails closed like `fetch`;
+    /// never returns a silent empty result on denial (see mcp.rs).
+    Mcp {
+        #[arg(long)]
+        config: Option<PathBuf>,
+        /// Path to the obscura binary. Defaults to the OBSCURA_BIN env var.
+        #[arg(long)]
+        obscura_bin: Option<PathBuf>,
+    },
 }
 
 fn load(explicit: &Option<PathBuf>) -> LoadedConfig {
@@ -119,6 +131,19 @@ fn resolve_obscura_bin(flag: Option<PathBuf>) -> Result<PathBuf, String> {
     }
 }
 
+/// Extract the effective Config out of a LoadedConfig that is known-good
+/// (run_fetch already returned Ok, which is impossible for Broken — see
+/// fetch.rs's own pre-flight match). Broken is handled defensively here
+/// too rather than via unreachable!(), so a future refactor that loosens
+/// that guarantee fails closed (exit 2) instead of panicking.
+fn effective_config(loaded: &LoadedConfig) -> Option<&Config> {
+    match loaded {
+        LoadedConfig::Loaded { config, .. } => Some(config),
+        LoadedConfig::Defaults(config) => Some(config),
+        LoadedConfig::Broken { .. } => None,
+    }
+}
+
 fn cmd_fetch(url: &str, explicit: Option<PathBuf>, obscura_bin: Option<PathBuf>) -> ExitCode {
     let bin = match resolve_obscura_bin(obscura_bin) {
         Ok(b) => b,
@@ -128,42 +153,89 @@ fn cmd_fetch(url: &str, explicit: Option<PathBuf>, obscura_bin: Option<PathBuf>)
         }
     };
     let loaded = load(&explicit);
-    match fetch::run_fetch(&loaded, url, &bin) {
-        Ok(report) => emit_report(url, &report),
+    let report = match fetch::run_fetch(&loaded, url, &bin, None) {
+        Ok(report) => report,
         Err(e) => {
             eprintln!("fetch error: {e}");
             // Distinguish a policy denial (1) from an operational failure (2).
-            match e {
+            return match e {
                 FetchError::Denied { .. } => ExitCode::from(1),
                 _ => ExitCode::from(2),
-            }
+            };
+        }
+    };
+
+    // A successful run_fetch guarantees a non-Broken config; handled
+    // defensively (fail closed) rather than assumed via unwrap/unreachable.
+    let Some(config) = effective_config(&loaded) else {
+        eprintln!("fetch error: config became broken after a successful fetch (unreachable in practice)");
+        return ExitCode::from(2);
+    };
+
+    // The single choke point (PRD G4): every byte of markdown passes
+    // through the filter chain before any of it reaches stdout.
+    match pipeline::process(url, report, config) {
+        Ok(FilterOutcome::Delivered { doc, filters_applied }) => emit_delivered(url, &doc, &filters_applied),
+        Ok(FilterOutcome::Blocked { by, reason, filters_applied }) => {
+            // No stdout content on a block — the caller must never see
+            // partial/untrusted markdown from a refused fetch.
+            eprintln!("fetch blocked by filter [{by}]: {reason}");
+            eprintln!("# filters_applied: {filters_applied:?}");
+            ExitCode::from(1)
+        }
+        Err(build_err) => {
+            // Unknown filter name in config: fail closed, no stdout.
+            eprintln!("fetch error: filter chain misconfigured: {build_err}");
+            ExitCode::from(2)
         }
     }
 }
 
-fn emit_report(url: &str, report: &FetchReport) -> ExitCode {
+fn emit_delivered(url: &str, doc: &pipeline::RetrievedDoc, filters_applied: &[String]) -> ExitCode {
     use std::io::Write;
     // Metadata to stderr so stdout is clean, pipeable markdown.
     eprintln!("# url: {url}");
-    eprintln!("# bytes: {}", report.markdown.len());
-    eprintln!("# elapsed_ms: {}", report.elapsed.as_millis());
-    eprintln!("# truncated: {}  timed_out: {}  exit_code: {:?}", report.truncated, report.timed_out, report.exit_code);
+    eprintln!("# final_url: {:?}", doc.final_url);
+    eprintln!("# title: {:?}", doc.title);
+    eprintln!("# http_status: {:?}", doc.http_status);
+    eprintln!("# bytes: {}", doc.bytes());
+    eprintln!("# elapsed_ms: {}", doc.elapsed_ms);
+    eprintln!("# truncated: {}  timed_out: {}  exit_code: {:?}", doc.truncated, doc.timed_out, doc.exit_code);
+    eprintln!("# filters_applied: {filters_applied:?}");
     eprintln!("# hosts_contacted:");
-    for c in &report.contacted {
+    for c in &doc.hosts_contacted {
         let verdict = if c.allowed { "allow" } else { "deny " };
         eprintln!("#   [{verdict}] {}:{} — {}", c.host, c.port, c.detail);
     }
-    if !report.stderr.trim().is_empty() {
-        eprintln!("# obscura stderr: {}", report.stderr.trim());
+    if !doc.obscura_stderr.trim().is_empty() {
+        eprintln!("# obscura stderr: {}", doc.obscura_stderr.trim());
     }
-    let _ = std::io::stdout().write_all(&report.markdown);
+    let _ = std::io::stdout().write_all(doc.markdown.as_bytes());
 
     // A timeout or a non-zero/killed obscura is an operational failure even
     // when some markdown was captured — surface it in the exit code.
-    if report.timed_out || report.exit_code != Some(0) {
+    if doc.timed_out || doc.exit_code != Some(0) {
         ExitCode::from(2)
     } else {
         ExitCode::from(0)
+    }
+}
+
+fn cmd_mcp(explicit: Option<PathBuf>, obscura_bin: Option<PathBuf>) -> ExitCode {
+    let bin = match resolve_obscura_bin(obscura_bin) {
+        Ok(b) => b,
+        Err(e) => {
+            eprintln!("mcp error: {e}");
+            return ExitCode::from(2);
+        }
+    };
+    let service = mcp::WrapperFetchService { explicit_config: explicit, obscura_bin: bin };
+    match mcp::serve(&service) {
+        Ok(()) => ExitCode::from(0),
+        Err(e) => {
+            eprintln!("mcp error: {e}");
+            ExitCode::from(2)
+        }
     }
 }
 
@@ -173,9 +245,6 @@ fn main() -> ExitCode {
         Command::Check { url, config } => cmd_check(&url, config),
         Command::Config { config } => cmd_config(config),
         Command::Fetch { url, config, obscura_bin } => cmd_fetch(&url, config, obscura_bin),
-        Command::Mcp => {
-            eprintln!("mcp: not implemented until M3");
-            ExitCode::from(2)
-        }
+        Command::Mcp { config, obscura_bin } => cmd_mcp(config, obscura_bin),
     }
 }

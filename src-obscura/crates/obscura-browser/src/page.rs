@@ -171,6 +171,10 @@ pub struct Page {
     pub http_client: Arc<ObscuraHttpClient>,
     pub context: Arc<BrowserContext>,
     pub title: String,
+    /// HTTP status of the final main-document response (after any redirect
+    /// chain), or `None` before the first navigation / for about:blank and
+    /// preload-only navigations. Set in `navigate_single`.
+    pub status: Option<u16>,
     /// WHATWG canonical name of the current document's character encoding
     /// (e.g. "UTF-8", "EUC-JP"), detected when the response body is decoded.
     /// Exposed to JS as `document.characterSet` and used for the URL query
@@ -237,6 +241,7 @@ impl Page {
             http_client,
             context,
             title: String::new(),
+            status: None,
             encoding: "UTF-8".to_string(),
             history: Vec::new(),
             history_index: 0,
@@ -1050,6 +1055,10 @@ impl Page {
             &response.body,
             main_is_binary,
         );
+
+        // Final main-document status (the http client follows redirects, so
+        // `response` here is the settled response — see `redirected_from`).
+        self.status = Some(response.status);
 
         if !response.redirected_from.is_empty() {
             self.url = Some(response.url.clone());

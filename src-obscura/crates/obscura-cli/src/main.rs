@@ -678,6 +678,20 @@ async fn run_fetch(
         }
     }
 
+    // Opt-in structured metadata for programmatic callers (e.g. a wrapper
+    // driving obscura as a subprocess): one machine-readable line on stderr
+    // with the settled URL, document title, and final HTTP status. Gated by
+    // an env var so default CLI output is unchanged. stdout stays the pure
+    // dump payload.
+    if std::env::var_os("OBSCURA_EMIT_META").is_some() {
+        let meta = serde_json::json!({
+            "final_url": page.url_string(),
+            "title": page.title,
+            "status": page.status,
+        });
+        eprintln!("OBSCURA_META {}", meta);
+    }
+
     let rendered = match dump {
         DumpFormat::Html => dump_html(&page),
         DumpFormat::Text => dump_text(&mut page),
