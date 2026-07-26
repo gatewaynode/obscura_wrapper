@@ -2,6 +2,7 @@
 name = "obscura-wrapper"
 version = "0.1.0"
 edition = "2024"
+license = "Apache-2.0"
 
 # Dependency policy (CLAUDE.md): pinned exact, N-1 or older, >= 30 days old at
 # adoption, each addition user-approved. Approved 2026-07-25.

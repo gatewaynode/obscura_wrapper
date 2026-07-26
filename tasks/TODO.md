@@ -41,10 +41,13 @@ Plan derived from PRD v0.1 + ARCHITECTURE.md (2026-07-25). Order matters: spikes
 - [x] **G1 verification** — `tests/g1/RESULTS.md`. Live headless `claude` sessions against the packaged plugin (real Rust server): Run A (natural) → model used the Obscura MCP tool, real content, WebFetch unused; Run B (forced WebFetch) → PreToolUse hook denied it with the exact pivot pointer. Both mechanisms proven live with the bundled binary.
 - [x] **G2 benchmark** — `tests/bench/RESULTS.md` + `run_bench.sh`. Obscura markdown vs. raw server HTML across 4 server-rendered pages: token cut 21%–76%, tracking boilerplate density. Legal text (GPL-3.0) is the honest floor at 21% — content preserved in full, per amended G2. PASS.
 
-## M5 — Upstream sync
+## M5 — Upstream sync  ✅ COMPLETE (2026-07-26)
 
-- [ ] `source-tracker/sync.sh`: fast-forward tracker clone, report delta vs `src-obscura/`
-- [ ] `source-tracker/patches/` + `apply.sh` scaffolding (no patches yet)
+- [x] **`source-tracker/patches/0001-page-metadata-emit.patch`** — patch 0001 extracted from `src-obscura/` as a real git-appliable unified diff (p1, `a/…`/`b/…`), authoritative alongside the `.md` rationale. Verified: forward-applies clean to pristine clone, reverse-applies to `src-obscura/`. Ground truth confirmed: full `diff -rq` shows the ONLY divergence between pristine (pin `e314b9b`) and `src-obscura/` is exactly the two files this patch touches.
+- [x] **`source-tracker/patches/apply.sh`** — fail-closed, idempotent patch applier (strict `git apply`, no fuzz). Per patch: forward-check→apply; else reverse-check→already-applied skip; else abort exit 1 (no partial/later applies). `--check`/`--dry-run` (read-only), `--target DIR`, `-h`. Verified independently: applies to pristine (change lands), idempotent on re-run, and **fail-closed abort proven** (corrupted anchor → ERROR + exit 1 + target untouched). Gotcha fixed: `git apply --directory=` rejects absolute paths → cd-to-parent + basename (see LESSONS).
+- [x] **`source-tracker/sync.sh`** — read-only upstream report: fetch clone → pin vs `origin/HEAD`, commits-behind (capped 20-line log), per-patch health against current pin, drift clone-vs-`src-obscura` (flags divergence beyond tracked patches). Never advances the pin / touches `src-obscura` (that's a checkpoint). Verified read-only (clone HEAD + `src-obscura` unchanged after runs). Live run: 14 commits behind upstream; patch 0001 still OK; drift = exactly the 2 expected files.
+- [x] **`source-tracker/README.md`** — documents the layout, both scripts, patch-file convention (`NNNN-name.patch` + `.md`), pin, and the pin-advance-is-a-checkpoint rule.
+- Note: sync.sh checks patch health against the **current pin** only (read-only). A true "would patch survive the pin bump" preview against `origin/HEAD` needs a checkout/worktree (mutating) — deferred as a follow-up. Upstream has relevant fixes queued (MCP read-timeout, SSE wedge, op-reentrancy, quinn-proto GHSA security bump) — advancing the pin is a user checkpoint.
 
 ## Review
 
