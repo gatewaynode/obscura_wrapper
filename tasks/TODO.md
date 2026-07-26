@@ -35,11 +35,11 @@ Plan derived from PRD v0.1 + ARCHITECTURE.md (2026-07-25). Order matters: spikes
 - [x] Dependency checkpoint: satisfied — M3 added NO new deps (serde/serde_json/toml/clap already approved in M1).
 - Note: plugin `.mcp.json` still launches the python stub; swapping it to `obscura-wrapper mcp` + live-session G1 verification is M4 (plugin packaging).
 
-## M4 — Plugin packaging
+## M4 — Plugin packaging  ✅ COMPLETE (2026-07-26)
 
-- [ ] `plugin/` manifest, hook, MCP registration; install into a real session
-- [ ] G1 verification: WebFetch demonstrably unused; fetches arrive via Obscura within guardrails
-- [ ] G2 benchmark recorded in `tests/bench/`
+- [x] **`.mcp.json` swap + self-contained packaging** (interface checkpoint, user-approved). `.mcp.json` now launches `${CLAUDE_PLUGIN_ROOT}/bin/obscura-wrapper mcp` with `OBSCURA_BIN=${CLAUDE_PLUGIN_ROOT}/bin/obscura` (both bundled; server/tool names unchanged → `mcp__plugin_obscura-wrapper_obscura__fetch` preserved). Python stub retired (`plugin/mcp_stub/` removed). `plugin.json` bumped `0.0.1-spike`→`0.1.0`; README rewritten (drops spike framing). Packaging via **cargo-make** (user-approved dependency, pinned `=0.37.24`, `Makefile.toml` `cargo make package` builds both release binaries and copies into git-ignored `plugin/bin/`). Verified: `cargo make package` bundles both; a real MCP stdio session through the **bundled** binaries fetched example.com → `isError:false`, status 200, title "Example Domain", audit-log filter fired.
+- [x] **G1 verification** — `tests/g1/RESULTS.md`. Live headless `claude` sessions against the packaged plugin (real Rust server): Run A (natural) → model used the Obscura MCP tool, real content, WebFetch unused; Run B (forced WebFetch) → PreToolUse hook denied it with the exact pivot pointer. Both mechanisms proven live with the bundled binary.
+- [x] **G2 benchmark** — `tests/bench/RESULTS.md` + `run_bench.sh`. Obscura markdown vs. raw server HTML across 4 server-rendered pages: token cut 21%–76%, tracking boilerplate density. Legal text (GPL-3.0) is the honest floor at 21% — content preserved in full, per amended G2. PASS.
 
 ## M5 — Upstream sync
 

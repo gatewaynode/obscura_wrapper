@@ -1,0 +1,46 @@
+# cargo-make task definitions for obscura-wrapper.
+#
+# Dependency policy (CLAUDE.md): cargo-make is a build-time developer tool,
+# pinned to 0.37.24 (released 2025-01-18 — the maintained head, >18 months old
+# and far outside any freshness window, so the N-1 "avoid bleeding edge"
+# concern is moot: nothing newer has shipped). User-approved dependency
+# addition, 2026-07-26. Install exactly:
+#     cargo install cargo-make --version =0.37.24 --locked
+
+[config]
+min_version = "0.37.24"
+default_to_workspace = false
+skip_core_tasks = true
+
+# Build the wrapper crate (this package) in release mode.
+[tasks.build-wrapper]
+description = "Build the obscura-wrapper binary (release)."
+command = "cargo"
+args = ["build", "--release"]
+
+# Build the vendored Obscura browser from its own build tree in src-obscura/.
+[tasks.build-obscura]
+description = "Build the vendored obscura binary (release) from src-obscura/."
+command = "cargo"
+args = ["build", "--release"]
+cwd = "src-obscura"
+
+# Assemble the self-contained plugin: copy both release binaries into
+# plugin/bin/, which plugin/.mcp.json references via ${CLAUDE_PLUGIN_ROOT}/bin/.
+# plugin/bin/ is a build artifact (git-ignored) — regenerate any time with
+# `cargo make package`.
+[tasks.package]
+description = "Bundle both binaries into plugin/bin/ for a copy-anywhere plugin."
+dependencies = ["build-wrapper", "build-obscura"]
+script_runner = "@shell"
+script = '''
+set -e
+mkdir -p plugin/bin
+cp target/release/obscura-wrapper plugin/bin/obscura-wrapper
+cp src-obscura/target/release/obscura plugin/bin/obscura
+echo "packaged plugin/bin:"
+ls -la plugin/bin
+'''
+
+[tasks.default]
+alias = "package"

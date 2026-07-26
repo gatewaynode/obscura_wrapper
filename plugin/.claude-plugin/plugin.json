@@ -1,7 +1,7 @@
 {
   "name": "obscura-wrapper",
   "displayName": "Obscura Wrapper",
-  "version": "0.0.1-spike",
+  "version": "0.1.0",
   "description": "Hard-guardrailed web retrieval via the Obscura headless browser; overrides WebFetch",
   "author": {"name": "gatewaynode"},
   "hooks": "./hooks/hooks.json",
