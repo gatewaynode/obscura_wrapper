@@ -1,0 +1,19 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "gatewaynode",
+  "version": "0.1.0",
+  "description": "gatewaynode's Claude Code plugins",
+  "owner": {
+    "name": "gatewaynode"
+  },
+  "plugins": [
+    {
+      "name": "obscura-wrapper",
+      "description": "Hard-guardrailed web retrieval via the Obscura headless browser; overrides WebFetch so Obscura becomes the agent's primary path to the web.",
+      "version": "0.1.0",
+      "author": {"name": "gatewaynode"},
+      "source": "./plugin",
+      "category": "security"
+    }
+  ]
+}

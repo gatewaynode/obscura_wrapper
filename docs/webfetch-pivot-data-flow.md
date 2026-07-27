@@ -13,7 +13,7 @@ tool, control passes to the MCP server; that path is documented separately in
 
 ```mermaid
 flowchart TD
-    A["model emits a WebFetch tool call"] --> B{"Claude Code fires PreToolUse hooks<br/>plugin registers via<br/>plugin/.claude-plugin/plugin.json"}
+    A["model emits a WebFetch tool call"] --> B{"Claude Code fires PreToolUse hooks<br/>auto-loaded from standard location<br/>plugin/hooks/hooks.json (by convention)"}
     B --> C{"matcher == 'WebFetch'?<br/>plugin/hooks/hooks.json"}
     C -->|"no (e.g. WebSearch,<br/>other tools)"| N["hook not invoked;<br/>tool proceeds normally"]
     C -->|"yes"| D["run deny-webfetch.sh<br/>plugin/scripts/deny-webfetch.sh:1-20"]
@@ -31,10 +31,15 @@ flowchart TD
 
 ### 1. The plugin registers a hook and an MCP server
 
-**A.** `plugin/.claude-plugin/plugin.json` declares two wiring points: `hooks`
-→ `./hooks/hooks.json` and `mcpServers` → `./.mcp.json`
-(`plugin/.claude-plugin/plugin.json:7-8`). Both are required for the end-to-end
-pivot — one performs the deny, the other provides the destination.
+**A.** `plugin/.claude-plugin/plugin.json` declares only identity/metadata
+(`name`, `displayName`, `version`, `description`, `author`) — it deliberately
+does **not** reference the hooks or MCP wiring. Claude Code auto-discovers both
+from their **standard locations**: `plugin/hooks/hooks.json` (the PreToolUse
+deny) and `plugin/.mcp.json` (the fetch server). Referencing them explicitly in
+the manifest (`"hooks": …`, `"mcpServers": …`) is a bug: on a real marketplace
+install it double-loads and the plugin fails to load entirely (`Duplicate hooks
+file detected`), taking the guardrail down with it. The two files existing at
+their conventional paths is what makes the pivot work — see Key invariants.
 
 **B.** `plugin/hooks/hooks.json` registers a single `PreToolUse` hook whose
 `matcher` is the exact string `"WebFetch"`, running the command
@@ -123,10 +128,20 @@ decision; the script's job is to always produce this exact shape.
   those three. Rename any of them and the model is redirected to a nonexistent
   tool — a silent, compile-clean break. **Drift risk to watch on any rename.**
 
-- **Two plugin registrations must both be present.** `plugin.json` wires up
-  *both* `hooks` (the deny) and `mcpServers` (the destination). If the hook is
-  missing, WebFetch proceeds unguarded; if the MCP server is missing, the deny
-  points nowhere. Neither half is useful alone.
+- **Wiring is by convention, not manifest declaration — and must NOT be
+  declared.** Both halves of the pivot are auto-loaded from standard file
+  locations: `plugin/hooks/hooks.json` (the deny) and `plugin/.mcp.json` (the
+  destination). If the hook file is missing, WebFetch proceeds unguarded; if the
+  MCP file is missing, the deny points nowhere — neither half is useful alone.
+  Counter-intuitively, *also* naming them in `plugin.json` (`"hooks"` /
+  `"mcpServers"`) is not redundant-but-harmless — it is a **hard break**: on a
+  marketplace/persistent install Claude Code rejects the duplicate
+  (`Duplicate hooks file detected: … the standard hooks/hooks.json is loaded
+  automatically`) and the whole plugin fails to load, silently disabling the
+  guardrail. `--plugin-dir` (dev) tolerates the duplicate, so this bug is
+  invisible until a real install — verify installs with `claude plugin list`
+  showing `Status: ✔ enabled`, never just presence. (Confirmed 2026-07-26 via a
+  live project-scope install.)
 
 - **`${CLAUDE_PLUGIN_ROOT}` is the only thing making the install relocatable.**
   It is expanded in the hook `command` *and* in `.mcp.json`'s `command`/`env`

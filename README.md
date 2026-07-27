@@ -50,27 +50,49 @@ Denials, blocked content, and errors always come back as a non-empty
 
 ## Installation (as a Claude Code plugin)
 
-**Prerequisites:** a Rust toolchain (`cargo`), and the pinned build tool:
+**Prerequisites:** a Rust toolchain (`cargo`), the pinned build tool, and the
+Claude Code CLI (`claude`):
 
 ```sh
 cargo install cargo-make --version =0.37.24 --locked
 ```
 
-**Build and bundle** both binaries into the plugin (self-contained, copy-anywhere):
+### Persistent install (recommended)
+
+Run the installer from the repo root. It builds both binaries, registers a
+local plugin marketplace, and installs the plugin through the official
+`claude plugin` CLI — **no settings files are edited by hand**:
 
 ```sh
-cargo make package
+./install.sh              # prompts: global (all sessions) or project (this repo)
+./install.sh --global     # or non-interactively — user scope, all sessions
+./install.sh --project    # project scope, committed to the current repo
+```
+
+Windows (PowerShell — **untested**, see the script header):
+
+```powershell
+.\install.ps1 -Global
+```
+
+The installer is idempotent and fail-closed: it refuses to guess a scope in
+non-interactive contexts, and after installing it verifies the plugin reports
+`Status: ✔ enabled` (not merely present) before declaring success — because a
+plugin that fails to load still appears in the list, and its guardrail would be
+silently inactive.
+
+### Manual / dev (session-scoped)
+
+Build and load without a persistent install:
+
+```sh
+cargo make package                    # bundles both release binaries into plugin/bin/
+claude --plugin-dir "$PWD/plugin"     # loads the plugin for this session only
 ```
 
 This builds `obscura-wrapper` (release) and the vendored `obscura` (release,
-from `src-obscura/`, ~62 MB), copying both into `plugin/bin/`. `plugin/bin/` is
-a git-ignored build artifact — regenerate it whenever either binary changes.
-
-**Load the plugin** into a Claude Code session:
-
-```sh
-claude --plugin-dir "$PWD/plugin"
-```
+from `src-obscura/`, ~62 MB), copying both into `plugin/bin/` — a git-ignored
+build artifact; regenerate it whenever either binary changes.
 
 Then just ask Claude to fetch a page ("Fetch https://example.com and summarize
 it"). The built-in `WebFetch` is denied and Claude retries via the Obscura

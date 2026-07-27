@@ -3,7 +3,5 @@
   "displayName": "Obscura Wrapper",
   "version": "0.1.0",
   "description": "Hard-guardrailed web retrieval via the Obscura headless browser; overrides WebFetch",
-  "author": {"name": "gatewaynode"},
-  "hooks": "./hooks/hooks.json",
-  "mcpServers": "./.mcp.json"
+  "author": {"name": "gatewaynode"}
 }

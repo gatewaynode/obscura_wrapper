@@ -49,6 +49,14 @@ Plan derived from PRD v0.1 + ARCHITECTURE.md (2026-07-25). Order matters: spikes
 - [x] **`source-tracker/README.md`** — documents the layout, both scripts, patch-file convention (`NNNN-name.patch` + `.md`), pin, and the pin-advance-is-a-checkpoint rule.
 - Note: sync.sh checks patch health against the **current pin** only (read-only). A true "would patch survive the pin bump" preview against `origin/HEAD` needs a checkout/worktree (mutating) — deferred as a follow-up. Upstream has relevant fixes queued (MCP read-timeout, SSE wedge, op-reentrancy, quinn-proto GHSA security bump) — advancing the pin is a user checkpoint.
 
+## Installer  ✅ COMPLETE (2026-07-26) — persistent install, cross-platform
+
+- [x] **`install.sh`** (bash) + **`install.ps1`** (PowerShell mirror, marked UNTESTED-on-Windows): build via `cargo make package`, then drive the official `claude plugin` CLI (`marketplace add` + `install --scope`) — **no settings.json hand-editing**. Fail-closed (refuses to guess scope non-interactively), idempotent. `--global`/`--project`/`--scope`/interactive prompt. Subagent-built, adversarially reviewed.
+- [x] **`.claude-plugin/marketplace.json`** (repo root): marketplace `gatewaynode` → plugin `obscura-wrapper` (`source: "./plugin"`). Passes `claude plugin validate --strict`.
+- [x] **Manifest bug fixed:** removed `"hooks"`/`"mcpServers"` from `plugin/.claude-plugin/plugin.json` — declaring them broke persistent install (`Duplicate hooks file detected` → guardrail silently off). Verified end-to-end on a real project-scope install (`Status: ✔ enabled`; forced-WebFetch denied → pivot → Obscura fetch OK). All test installs reverted; only the manifest edit persists.
+- [x] `verify()` hardened (review catch) to assert `Status: … enabled`, not mere list presence. Docs updated: README (install section), plugin/README.md (persistent-install + manifest-convention caveat), docs/webfetch-pivot-data-flow.md (wiring-by-convention invariant), LESSONS (2 new entries).
+- [ ] **Windows validation** (user, from another box): confirm obscura builds on Windows, `Makefile.toml` `package` copies binaries correctly (currently Unix `cp`), and `install.ps1` runs. Until then Windows is advertised as untested.
+
 ## Review
 
 (fill in as milestones complete)

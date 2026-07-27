@@ -47,7 +47,16 @@ regenerated any time either binary changes.
 
 ## Installing / testing locally
 
-From the repo root:
+For a **persistent** install (global or per-project), use the installer at the
+repo root — it builds, registers a local marketplace, and installs via the
+`claude plugin` CLI without hand-editing any settings file:
+
+```sh
+./install.sh --global     # or --project, or no flag to be prompted
+```
+
+For a quick **session-scoped** load during development, skip the install and
+point Claude Code straight at this directory:
 
 ```sh
 claude --plugin-dir /Users/john/code/obscura-wrapper/plugin
@@ -75,3 +84,10 @@ Expected behavior:
   external build step at use time.
 - Not yet done: shipping prebuilt binaries as release assets instead of
   requiring a local `cargo make package` before first use.
+- **Manifest convention:** `.claude-plugin/plugin.json` must **not** reference
+  `hooks/hooks.json` or `.mcp.json` (via `"hooks"` / `"mcpServers"`). Claude
+  Code auto-loads both from their standard locations; declaring them as well
+  makes a persistent/marketplace install fail to load (`Duplicate hooks file
+  detected`), silently disabling the guardrail. `--plugin-dir` tolerates the
+  duplicate, so always confirm a real install shows `Status: ✔ enabled` in
+  `claude plugin list`.
